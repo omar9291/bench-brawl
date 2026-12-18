@@ -1,0 +1,8 @@
+Bench Brawl uses these third-party parts:
+
+three.js r187 (vendor/), MIT License, Copyright 2010-2026 Three.js Authors, https://threejs.org
+Roboto Condensed (fonts/), by Google, free open font licence (Apache License 2.0 or SIL Open Font License 1.1, depending on the release)
+Share Tech Mono (fonts/), by Carrois Apostrophe, SIL Open Font License 1.1
+Online rooms connect through the public PeerJS broker and relay servers, https://peerjs.com
+
+Game code, models, textures and sounds were made for this game.
