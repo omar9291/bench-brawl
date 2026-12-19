@@ -67,7 +67,7 @@ b,h1,h2,h3,button{font-weight:700}
 .card.hit{animation:shake .28s linear}.card.crit .hp b{animation:tick .5s steps(2) infinite}.card.offline{opacity:.32}
 
 /* ---------- hint, feed, callouts, banner */
-.hint{position:absolute;right:1.6em;bottom:7.75em;padding:.34em .8em .38em;background:rgba(11,16,21,.86);border-radius:.4em;font-size:.84em;letter-spacing:.03em;color:#e6ebef}
+.hint{position:absolute;right:1.6em;bottom:8.9em;padding:.34em .8em .38em;background:rgba(11,16,21,.86);border-radius:.4em;font-size:.84em;letter-spacing:.03em;color:#e6ebef}
 .hint:empty{display:none}.hint b{color:var(--amber)}
 .goal{position:absolute;left:50%;top:10.7em;translate:-50% 0;padding:.3em 1em .34em;background:rgba(11,16,21,.9);border-left:.32em solid var(--c,#fff);border-radius:.2em;font-size:1.16em;font-weight:700;letter-spacing:.09em;white-space:nowrap;color:#fff;box-shadow:0 .2em .5em rgba(0,0,0,.45)}
 .goal:empty{display:none}.goal.bad{border-left-color:#ff5a45;color:#ffd0c8}.goal.good{color:#bff3ff}
