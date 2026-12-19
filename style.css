@@ -69,6 +69,13 @@ b,h1,h2,h3,button{font-weight:700}
 /* ---------- hint, feed, callouts, banner */
 .hint{position:absolute;right:1.6em;bottom:7.75em;padding:.34em .8em .38em;background:rgba(11,16,21,.86);border-radius:.4em;font-size:.84em;letter-spacing:.03em;color:#e6ebef}
 .hint:empty{display:none}.hint b{color:var(--amber)}
+.goal{position:absolute;left:50%;top:10.7em;translate:-50% 0;padding:.3em 1em .34em;background:rgba(11,16,21,.9);border-left:.32em solid var(--c,#fff);border-radius:.2em;font-size:1.16em;font-weight:700;letter-spacing:.09em;white-space:nowrap;color:#fff;box-shadow:0 .2em .5em rgba(0,0,0,.45)}
+.goal:empty{display:none}.goal.bad{border-left-color:#ff5a45;color:#ffd0c8}.goal.good{color:#bff3ff}
+.you{position:absolute;left:0;top:0;margin:-1.9em 0 0 -2.5em;width:5em;text-align:center;font-size:.8em;font-weight:700;letter-spacing:.14em;color:var(--c);text-shadow:0 .08em 0 #000,0 0 .3em #000,0 0 .5em #000;will-change:transform}
+.you:after{content:"";display:block;margin:.05em auto 0;width:0;border:.38em solid transparent;border-top:.5em solid var(--c);filter:drop-shadow(0 .08em .06em #000)}
+.ptr{position:absolute;left:0;top:0;display:none;will-change:transform}
+.ptr span{position:absolute;left:-4em;bottom:1.7em;width:8em;text-align:center;font-size:.74em;font-weight:700;letter-spacing:.16em;color:var(--amber);text-shadow:0 .08em 0 #000,0 0 .3em #000,0 0 .5em #000}
+.ptr i{position:absolute;left:-.55em;bottom:0;border:.55em solid transparent;border-top:.8em solid var(--amber);border-bottom:0;filter:drop-shadow(0 .1em .08em #000);animation:bob .55s ease-in-out infinite alternate}
 .feed{position:absolute;left:1.5em;top:1.2em;display:flex;flex-direction:column;gap:.3em;align-items:flex-start}
 .fl{padding:.26em .7em .3em;background:rgba(11,16,21,.8);border-left:.22em solid var(--amber);font-size:.9em;font-weight:700;letter-spacing:.03em;animation:slide .25s var(--ease)}
 .fl em{font-style:normal;color:var(--cyan);margin-left:.4em}
@@ -94,6 +101,7 @@ b,h1,h2,h3,button{font-weight:700}
 .lobby h1{margin:.18em 0 0;font-size:7.4em;line-height:.84;letter-spacing:-.01em;text-transform:uppercase}
 .lobby h1 i{font-style:normal;color:var(--amber)}
 .lobby header p{margin:1em 0 0;max-width:27em;font-size:1.06em;line-height:1.42;color:#cdd5dc}
+.lobby header p.how b{display:inline-block;min-width:1.35em;margin-right:.1em;font-size:.86em;line-height:1.35;text-align:center;color:#14181d;background:var(--amber);border-radius:.2em}
 .menu{position:absolute;left:3.6em;top:22.2em;width:21em;display:flex;flex-direction:column;gap:.55em}
 .btn{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;padding:.62em 1em .66em;border:0;border-left:.3em solid var(--s5);background:rgba(23,31,39,.92);color:var(--ink);font:700 1.12em RC;letter-spacing:.09em;text-align:left;cursor:pointer;transition:translate .15s var(--ease),background .15s,border-color .15s}
 .btn{white-space:nowrap}.btn small{font:500 .7em RC;letter-spacing:.06em;color:var(--dim)}
@@ -137,6 +145,7 @@ b,h1,h2,h3,button{font-weight:700}
 .seat.human .keys{opacity:1;translate:0}
 kbd{display:inline-block;min-width:1.5em;padding:0 .35em;margin:0 .08em;border:.08em solid #66737f;border-bottom-width:.18em;border-radius:.25em;background:#1d2630;font:700 .92em RC;text-align:center;color:#fff}
 .foot{position:absolute;right:1.7em;top:1.3em;text-align:right;font-size:.8em;line-height:1.5;color:var(--dim)}
+.foot button+button{margin-left:1.2em}
 .foot button{border:0;background:none;color:var(--dim);font:700 1em RC;letter-spacing:.1em;cursor:pointer;padding:.3em .2em}
 .foot button:hover,.foot button:focus-visible{color:#fff;outline:0}
 .load{position:absolute;left:3.6em;bottom:3.4em;width:20em}
@@ -163,4 +172,5 @@ kbd{display:inline-block;min-width:1.5em;padding:0 .35em;margin:0 .08em;border:.
 @keyframes call{0%{opacity:0;scale:.55}10%{opacity:1;scale:1.18}20%{scale:1}72%{opacity:1;translate:-50% -140%}100%{opacity:0;translate:-50% -210%}}
 @keyframes pop{0%{scale:1.7;opacity:0}100%{scale:1;opacity:1}}
 @keyframes fade{from{opacity:0}}
-@media (prefers-reduced-motion:reduce){.call.go,.banner.pop b,.fl,.card.hit{animation-duration:.01s}}
+@keyframes bob{to{translate:0 -.5em}}
+@media (prefers-reduced-motion:reduce){.call.go,.banner.pop b,.fl,.card.hit{animation-duration:.01s}.ptr i{animation:none}}

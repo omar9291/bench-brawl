@@ -5,9 +5,11 @@ export const MECHS = [
   { id: 'cinder', name: 'CINDER', tag: 'HEAVY BRAWLER', color: '#e0432f', r: .62, mass: 1.45, hp: 130, top: 4.9, accel: 26, drag: 9, turn: 9, style: 'tank', atk: 'punch', cd: 1.2, dur: .55 },
   { id: 'volt', name: 'VOLT', tag: 'FAST STRIKER', color: '#3b8cf0', r: .52, mass: .85, hp: 105, top: 7.8, accel: 15, drag: 2.2, turn: 14, style: 'hover', atk: 'dash', cd: 1.1, dur: .30 },
   { id: 'springbox', name: 'SPRINGBOX', tag: 'SHREDDER', color: '#58c244', r: .54, mass: 1.0, hp: 125, top: 6.0, accel: 30, drag: 10, turn: 12, style: 'hop', atk: 'shred', cd: 1.4, dur: .75 },
-  { id: 'bumper', name: 'BUMPER', tag: 'RAMMER', color: '#f5b921', r: .60, mass: 1.3, hp: 140, top: 8.2, accel: 13, drag: 3, turn: 5.6, mag: .72, style: 'car', atk: 'nitro', cd: 2.2, dur: .85 },
+  { id: 'bumper', name: 'BUMPER', tag: 'RAMMER', color: '#f5b921', r: .60, mass: 1.3, hp: 150, top: 8.2, accel: 16, drag: 5, turn: 5.6, mag: .72, style: 'car', atk: 'nitro', cd: 2.2, dur: .85 },
 ]
-const TRAP = { pits: { warn: .8, on: 3.5, cool: 9 }, saws: { warn: .7, on: 4.2, cool: 9 }, crane: { warn: .9, on: 1.25, back: 1.6, cool: 9 }, claw: { warn: .75, on: .22, hold: .55, back: .5, cool: 9 } }
+const TRAP = { pits: { warn: 1.5, on: 3.5, cool: 9 }, saws: { warn: 1.2, on: 4.2, cool: 9 }, crane: { warn: 1.3, on: 1.25, back: 1.6, cool: 9 }, claw: { warn: 1.1, on: .22, hold: .55, back: .5, cool: 9 } }
+// Knock-back: every hit goes through KB and a speed cap, and a stunned mech brakes hard. A punch moves a mech about 3 units of the 14 wide arena, not across it.
+const KB = .58, KBCAP = 10.5, STUN_DRAG = 3, REGEN_WAIT = 3.5, REGEN = 6   // left alone for 3.5 s, a mech repairs 6 HP a second: knockouts come from big hits and traps, not from small bumps adding up
 const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI }
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v
 
@@ -45,25 +47,27 @@ export function makeSim(L) {
   }
   function hurt(S, i, d, by, kind) {
     const m = S.m[i]; if (m.st !== 'alive' && m.st !== 'held' || m.inv > 0) return 0
-    m.hp -= d; m.flash = .18; if (by >= 0 && by !== i) { m.lastHit = by; m.lastHitT = S.time }
+    m.hp -= d; m.flash = .18; m.hurtT = S.time; if (by >= 0 && by !== i) { m.lastHit = by; m.lastHitT = S.time }
     S.ev.push({ k: 'dmg', i, d, by, kind, x: m.x, z: m.z }); if (m.hp <= 0) ko(S, i, 'boom'); return 1
   }
   function ko(S, i, why) {
     const m = S.m[i]; if (m.st === 'dead') return
     let by = S.time - m.lastHitT < 5 ? m.lastHit : -1
     if (by < 0 && why === 'pit' && S.traps.pits.owner !== i) by = S.traps.pits.owner
-    dropBat(S, i, m.carry, 6); m.hp = 0; m.st = 'dead'; m.stT = 2.6; m.vx = m.vz = 0; m.atk = 0
+    dropBat(S, i, m.carry, 6); m.hp = 0; m.st = 'dead'; m.stT = 2.2; m.vx = m.vz = 0; m.atk = 0
     if (by >= 0) { S.m[by].score++; S.m[by].kos++ }
     S.ev.push({ k: 'ko', i, by, why, x: m.x, z: m.z })
   }
-  function knock(S, i, ix, iz, stun) { const m = S.m[i], k = 1 / MECHS[i].mass; if (m.inv > 0) return; m.vx += ix * k; m.vz += iz * k; m.stun = Math.max(m.stun, stun) }
+  function capSpeed(m, cap) { const sp = Math.hypot(m.vx, m.vz); if (sp > cap) { m.vx *= cap / sp; m.vz *= cap / sp } }
+  function knock(S, i, ix, iz, stun, cap = KBCAP) { const m = S.m[i], k = KB / Math.sqrt(MECHS[i].mass); if (m.inv > 0) return; m.vx += ix * k; m.vz += iz * k; capSpeed(m, cap); m.stun = Math.max(m.stun, stun) }
 
   function stepMech(S, i, inp, dt) {
     const m = S.m[i], c = MECHS[i]; if (!m.on) return
     m.flash = Math.max(0, m.flash - dt); m.inv = Math.max(0, m.inv - dt); m.cd = Math.max(0, m.cd - dt)
-    if (m.st === 'dead') { m.stT -= dt; if (m.stT <= 0) { const sp = L.spawn[i]; Object.assign(m, { st: 'alive', x: sp[0], z: sp[1], y: height(sp[0], sp[1]), vx: 0, vz: 0, vy: 0, hp: c.hp, inv: 1.8, stun: 0, air: 0, atk: 0, th: Math.atan2(-sp[0], -sp[1]) }); S.ev.push({ k: 'spawn', i }) } return }
+    if (m.st === 'dead') { m.stT -= dt; if (m.stT <= 0) { const sp = L.spawn[i]; Object.assign(m, { st: 'alive', x: sp[0], z: sp[1], y: height(sp[0], sp[1]), vx: 0, vz: 0, vy: 0, hp: c.hp, inv: 2.5, stun: 0, air: 0, atk: 0, th: Math.atan2(-sp[0], -sp[1]) }); S.ev.push({ k: 'spawn', i }) } return }
     if (m.st === 'fall') { m.stT -= dt; m.y -= (2 + (.7 - m.stT) * 14) * dt; m.th += 9 * dt; if (m.stT <= 0) ko(S, i, 'pit'); return }
     if (m.st === 'held') return
+    if (m.hp < c.hp && S.phase === 'play' && S.time - (m.hurtT || 0) > REGEN_WAIT) m.hp = Math.min(c.hp, m.hp + REGEN * dt)
     let ix = inp.x || 0, iz = inp.z || 0, mag = Math.hypot(ix, iz); if (mag > 1) { ix /= mag; iz /= mag; mag = 1 }
     const act = inp.act ? 1 : 0, playing = S.phase === 'play'; if (!playing) { ix = iz = mag = 0 }
     // ---- attack
@@ -78,15 +82,15 @@ export function makeSim(L) {
       const el = c.dur - m.atk; m.atk = Math.max(0, m.atk - dt)
       if (c.atk === 'punch' && !m.hitDone && el >= .12) {
         m.hitDone = 1; const fx = Math.sin(m.th), fz = Math.cos(m.th); m.vx += fx * 2.5; m.vz += fz * 2.5; let any = 0
-        S.m.forEach((o, j) => { if (j === i || !o.on || o.st !== 'alive' || o.air) return; const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz); if (d < c.r + MECHS[j].r + .75 && (dx * fx + dz * fz) / (d || 1) > .45) { knock(S, j, fx * 17, fz * 17, .45); hurt(S, j, 17, i, 'punch'); any = 1 } })
+        S.m.forEach((o, j) => { if (j === i || !o.on || o.st !== 'alive' || o.air) return; const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz); if (d < c.r + MECHS[j].r + .75 && (dx * fx + dz * fz) / (d || 1) > .45) { knock(S, j, fx * 20, fz * 20, .45); hurt(S, j, 15, i, 'punch'); any = 1 } })
         S.ev.push({ k: 'punch', i, hit: any, x: m.x + fx * 1.1, z: m.z + fz * 1.1 })
       }
-      if (c.atk === 'shred') { top *= .8; m.tick -= dt; if (m.tick <= 0) { m.tick = .14; S.m.forEach((o, j) => { if (j === i || !o.on || o.st !== 'alive' || o.air) return; const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz) || 1; if (d < c.r + MECHS[j].r + .5) { knock(S, j, dx / d * 3.2, dz / d * 3.2, .14); hurt(S, j, 6, i, 'shred'); S.ev.push({ k: 'shredHit', i, j, x: (m.x + o.x) / 2, z: (m.z + o.z) / 2 }) } }) } }
+      if (c.atk === 'shred') { top *= .8; m.tick -= dt; if (m.tick <= 0) { m.tick = .2; S.m.forEach((o, j) => { if (j === i || !o.on || o.st !== 'alive' || o.air) return; const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz) || 1; if (d < c.r + MECHS[j].r + .5) { knock(S, j, dx / d * 3.2, dz / d * 3.2, .14); hurt(S, j, 5, i, 'shred'); S.ev.push({ k: 'shredHit', i, j, x: (m.x + o.x) / 2, z: (m.z + o.z) / 2 }) } }) } }
       if (c.atk === 'nitro') { top *= 1.65; acc *= 3.6 }
       if (c.atk === 'dash') { acc = 0 }
     }
     // ---- drive
-    const ctl = m.stun > 0 ? .12 : 1; m.stun = Math.max(0, m.stun - dt)
+    const ctl = m.stun > 0 ? .12 : 1; if (ctl < 1 && !m.air) { const k = Math.exp(-STUN_DRAG * dt); m.vx *= k; m.vz *= k } m.stun = Math.max(0, m.stun - dt)
     if (!m.air) {
       if (c.style === 'car') {
         const sp = Math.hypot(m.vx, m.vz)
@@ -107,10 +111,10 @@ export function makeSim(L) {
     const ox = m.x, oz = m.z; m.x += m.vx * dt; m.z += m.vz * dt; m.dist += Math.hypot(m.vx, m.vz) * dt
     if (height(m.x, m.z) - m.y > .28) { if (height(m.x, oz) - m.y <= .28) { m.z = oz; m.vz *= -.3 } else if (height(ox, m.z) - m.y <= .28) { m.x = ox; m.vx *= -.3 } else { m.x = ox; m.z = oz; m.vx *= -.3; m.vz *= -.3 } }
     const h = height(m.x, m.z)
-    if (m.air) { m.vy -= G * dt; m.y += m.vy * dt; if (m.y <= h) { const v = -m.vy; m.y = h; m.vy = 0; m.air = 0; if (v > 5) { S.ev.push({ k: 'land', i, x: m.x, z: m.z, v }); if (m.thrown) { hurt(S, i, 15, m.thrown - 1, 'throw'); m.stun = Math.max(m.stun, .5) } } m.thrown = 0 } }
+    if (m.air) { m.vy -= G * dt; m.y += m.vy * dt; if (m.y <= h) { const v = -m.vy; m.y = h; m.vy = 0; m.air = 0; if (v > 5) { S.ev.push({ k: 'land', i, x: m.x, z: m.z, v }); if (m.thrown) { hurt(S, i, 12, m.thrown - 1, 'throw'); m.stun = Math.max(m.stun, .5) } } m.thrown = 0 } }
     else if (h < m.y - .14) { m.air = 1; m.vy = 0 } else m.y = h
     const lim = A - c.r, e = .5
-    const wall = (speed, bx, bz) => { if (speed > 2.4) { S.ev.push({ k: 'wall', i, x: m.x, z: m.z, v: speed }); for (const b of L.buttons) if (b.nx === bx && b.nz === bz && Math.abs(bx ? m.z - b.z : m.x - b.x) < 1.05 && trigger(S, b.trap, i)) S.ev.push({ k: 'button', i, x: b.x, z: b.z }) } if (speed > 8 && m.stun > 0) hurt(S, i, Math.min(14, (speed - 8) * 1.3), m.lastHit, 'wall') }
+    const wall = (speed, bx, bz) => { if (speed > 2.4) { S.ev.push({ k: 'wall', i, x: m.x, z: m.z, v: speed }); for (const b of L.buttons) if (b.nx === bx && b.nz === bz && Math.abs(bx ? m.z - b.z : m.x - b.x) < 1.05 && trigger(S, b.trap, i)) S.ev.push({ k: 'button', i, x: b.x, z: b.z }) } if (speed > 7.5 && m.stun > 0) hurt(S, i, Math.min(8, (speed - 7.5) * 1.6), m.lastHit, 'wall') }
     if (m.x > lim) { m.x = lim; if (m.vx > 0) { wall(m.vx, -1, 0); m.vx *= -e } } else if (m.x < -lim) { m.x = -lim; if (m.vx < 0) { wall(-m.vx, 1, 0); m.vx *= -e } }
     if (m.z > lim) { m.z = lim; if (m.vz > 0) { wall(m.vz, 0, -1); m.vz *= -e } } else if (m.z < -lim) { m.z = -lim; if (m.vz < 0) { wall(-m.vz, 0, 1); m.vz *= -e } }
     const over = (Math.abs(m.x) + Math.abs(m.z) - (U - c.r * 1.414)) / 1.414
@@ -131,15 +135,16 @@ export function makeSim(L) {
       const va = a.vx * nx + a.vz * nz, vb = b.vx * nx + b.vz * nz, rel = va - vb; if (rel <= 0) continue
       const agg = va > -vb ? i : j, vic = agg === i ? j : i, A_ = S.m[agg], cA = MECHS[agg]            // the one driving into the other
       let boost = 1, dmgK = 1, bonus = 0
-      if (A_.atk > 0 && (cA.atk === 'dash' || cA.atk === 'nitro')) { boost = 1.5; dmgK = 1.4; if (cA.atk === 'dash') bonus = 10 }
-      if (cA.style === 'car') { const fx = Math.sin(A_.th), fz = Math.cos(A_.th), s = agg === i ? 1 : -1; if ((fx * nx + fz * nz) * s > .6) { boost *= 1.3; dmgK *= 1.25 } }
-      const J = (1 + .55) * rel / (1 / ca.mass + 1 / cb.mass) * (rel > 3 ? 1.3 : 1)
-      a.vx -= J / ca.mass * nx * (agg === j ? boost : 1); a.vz -= J / ca.mass * nz * (agg === j ? boost : 1); b.vx += J / cb.mass * nx * (agg === i ? boost : 1); b.vz += J / cb.mass * nz * (agg === i ? boost : 1)
-      if (rel > 4.2 || bonus) {
-        const d_ = Math.min(24, Math.max(0, rel - 4.2) * 1.15 * dmgK * Math.sqrt(cA.mass) + bonus), V = S.m[vic]
+      if (A_.atk > 0 && (cA.atk === 'dash' || cA.atk === 'nitro')) { boost = 1.25; dmgK = 1.4; bonus = cA.atk === 'dash' ? 8 : 9 }
+      if (cA.style === 'car') { const fx = Math.sin(A_.th), fz = Math.cos(A_.th), s = agg === i ? 1 : -1; if ((fx * nx + fz * nz) * s > .6) { boost *= 1.15; dmgK *= 1.25 } }
+      const J = (1 + .4) * rel / (1 / ca.mass + 1 / cb.mass)
+      a.vx -= J / ca.mass * nx * (agg === j ? boost : 1); a.vz -= J / ca.mass * nz * (agg === j ? boost : 1); b.vx += J / cb.mass * nx * (agg === i ? boost : 1); b.vz += J / cb.mass * nz * (agg === i ? boost : 1); capSpeed(S.m[vic], boost > 1.2 ? (cA.atk === 'nitro' ? 14.5 : 12.5) : KBCAP)
+      const nitroHit = cA.atk === 'nitro' && A_.atk > 0 && rel > 4.2; if (nitroHit) { A_.atk = 0; A_.vx *= .55; A_.vz *= .55 }   // a nitro charge is spent on the first hard hit: one throw, no pushing a mech across the whole floor
+      if (rel > 4.2 || (bonus && cA.atk === 'dash')) {
+        const d_ = Math.min(nitroHit ? 26 : 18, Math.max(0, rel - 4.2) * 1.15 * dmgK * Math.sqrt(cA.mass) + (cA.atk === 'dash' || nitroHit ? bonus : 0)), V = S.m[vic]
         V.stun = Math.max(V.stun, Math.min(.6, .12 + rel * .04)); S.ev.push({ k: 'ram', a: agg, b: vic, x: a.x + nx * ca.r, z: a.z + nz * ca.r, f: rel * boost, big: rel * boost > 7 })
-        if (V.inv <= 0) { if (bonus && V.carry > 0 && A_.carry < CARRY_MAX) { V.carry--; A_.carry++; S.ev.push({ k: 'steal', i: agg, j: vic }) } else if (rel * boost > 6.5 && V.carry > 0) dropBat(S, vic, 1) }
-        hurt(S, vic, d_, agg, 'ram'); if (d_ > 6) hurt(S, agg, d_ * .12, -1, 'recoil')
+        if (V.inv <= 0) { if (bonus && cA.atk === 'dash' && V.carry > 0 && A_.carry < CARRY_MAX) { V.carry--; A_.carry++; S.ev.push({ k: 'steal', i: agg, j: vic }) } else if (rel * boost > 6.5 && V.carry > 0) dropBat(S, vic, 1) }
+        if (S.time >= (V.ramT || 0)) { V.ramT = S.time + .45; hurt(S, vic, d_, agg, 'ram'); if (d_ > 6) hurt(S, agg, d_ * .12, -1, 'recoil') }
       } else if (rel > 1.2) S.ev.push({ k: 'bump', x: a.x + nx * ca.r, z: a.z + nz * ca.r, f: rel })
     }
   }
@@ -156,7 +161,7 @@ export function makeSim(L) {
       } }
     // saws: arms slide out, the collar turns
     const s = T.saws, up = s.st === 'on' && s.t > .35; s.ext += clamp((up ? 1 : 0) - s.ext, -3 * dt, 3 * dt); if (s.ext > 0) s.ang += L.saws.speed * dt * s.ext
-    if (s.ext > .6) for (let k = 0; k < L.saws.n; k++) { sawPos(S, k, tmp); S.m.forEach((m, i) => { if (!m.on || m.st !== 'alive' || m.air || m.sawT > S.time) return; const dx = m.x - tmp.x, dz = m.z - tmp.z, d = Math.hypot(dx, dz) || 1; if (d < L.saws.r + MECHS[i].r - .08) { m.sawT = S.time + .35; knock(S, i, dx / d * 11, dz / d * 11, .3); hurt(S, i, 16, s.owner === i ? -1 : s.owner, 'saw'); S.ev.push({ k: 'sawHit', i, x: tmp.x, z: tmp.z }) } }) }
+    if (s.ext > .6) for (let k = 0; k < L.saws.n; k++) { sawPos(S, k, tmp); S.m.forEach((m, i) => { if (!m.on || m.st !== 'alive' || m.air || m.sawT > S.time) return; const dx = m.x - tmp.x, dz = m.z - tmp.z, d = Math.hypot(dx, dz) || 1; if (d < L.saws.r + MECHS[i].r - .08) { m.sawT = S.time + .5; knock(S, i, dx / d * 11, dz / d * 11, .3); hurt(S, i, 12, s.owner === i ? -1 : s.owner, 'saw'); S.ev.push({ k: 'sawHit', i, x: tmp.x, z: tmp.z }) } }) }
     // crane: the boom swings a quarter turn, the ball lags behind on its chain
     const c = T.crane, P2 = Math.PI / 2
     if (c.st === 'warn') c.drop = Math.min(1, c.drop + dt / .7)
@@ -165,7 +170,7 @@ export function makeSim(L) {
     else { c.phi = 0 }
     c.w += (70 * (c.phi - c.bphi) - 8 * c.w) * dt; c.bphi += c.w * dt
     if (c.drop > .85 && Math.abs(c.w) > .6) { ballPos(c, tmp); const tx = Math.sin(c.bphi) * Math.sign(c.w), tz = Math.cos(c.bphi) * Math.sign(c.w), sp = clamp(Math.abs(c.w) * L.crane.R, 6, 15)
-      S.m.forEach((m, i) => { if (!m.on || m.st !== 'alive' || m.air || (c.hit >> i & 1)) return; if (Math.hypot(m.x - tmp.x, m.z - tmp.z) < L.crane.ballR + MECHS[i].r) { c.hit |= 1 << i; knock(S, i, tx * sp * 1.6, tz * sp * 1.6, .55); hurt(S, i, 30, c.owner === i ? -1 : c.owner, 'ball'); if (m.carry) dropBat(S, i, 1); S.ev.push({ k: 'ballHit', i, x: tmp.x, z: tmp.z }) } }) }
+      S.m.forEach((m, i) => { if (!m.on || m.st !== 'alive' || m.air || (c.hit >> i & 1)) return; if (Math.hypot(m.x - tmp.x, m.z - tmp.z) < L.crane.ballR + MECHS[i].r) { c.hit |= 1 << i; knock(S, i, tx * sp * 1.6, tz * sp * 1.6, .55, 13); hurt(S, i, 24, c.owner === i ? -1 : c.owner, 'ball'); if (m.carry) dropBat(S, i, 1); S.ev.push({ k: 'ballHit', i, x: tmp.x, z: tmp.z }) } }) }
     // claw: aims at the nearest mech, lunges, lifts and throws
     const w = T.claw
     if (w.st === 'warn') { if (w.t > .10) { let best = -1, bd = L.claw.reach; S.m.forEach((m, i) => { if (!m.on || m.st !== 'alive' || m.air || m.y > .3 || m.inv > 0) return; const d = Math.hypot(m.x - L.claw.x, m.z - L.claw.z); if (d < bd) { bd = d; best = i } }); w.tgt = best; if (best >= 0) { w.tx = S.m[best].x; w.tz = S.m[best].z } else { w.tx = -3.4; w.tz = 3.4 } } w.x += (clawRest.x - w.x) * Math.min(1, 8 * dt); w.z += (clawRest.z - w.z) * Math.min(1, 8 * dt) }
